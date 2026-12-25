@@ -236,7 +236,8 @@ impl Builder {
         if blue {
             self.stand(BLUE_PAD, self.x, 0.0);
         } else {
-            self.put(11, self.x + 0.5, 1.4, false);
+            let y = self.portal_height();
+            self.put(11, self.x + 0.5, y, false);
         }
         self.mirror = Some(top);
         self.x += 8.0;
@@ -244,7 +245,8 @@ impl Builder {
         if blue {
             self.stand(BLUE_PAD, self.x, 0.0);
         } else {
-            self.put(10, self.x + 0.5, 1.4, false);
+            let y = self.portal_height();
+            self.put(10, self.x + 0.5, y, false);
         }
         let end = self.x + 1.0;
         let mut x = start - 1.0;
@@ -254,6 +256,15 @@ impl Builder {
         }
         self.mirror = None;
         self.x += 8.0;
+    }
+
+    /// Some gravity portals can only be reached with a jump.
+    fn portal_height(&mut self) -> f32 {
+        if self.random.chance(self.hard * 0.6) {
+            self.random.float(2.2, 3.3)
+        } else {
+            1.4
+        }
     }
 
     fn cube(&mut self, end: f32) {
@@ -496,7 +507,7 @@ impl Builder {
             let last = i + 1 == jumps;
             // Pads and orbs start another arc.
             let mut arcs = vec![1.0];
-            if self.hard > 0.15 && self.random.chance(0.15) {
+            if self.hard > 0.15 && self.random.chance(0.25) {
                 arcs = vec![self.random.pick(&[1.43, 1.43, 0.93])];
                 self.stand(if arcs[0] > 1.0 { PAD } else { PINK_PAD }, x - 0.5, y);
             }
@@ -518,6 +529,12 @@ impl Builder {
                     let wish = self
                         .random
                         .pick(&[1.0, 1.0, 1.0, 1.0, 2.0, 0.0, 0.0, -1.0, -2.0, -4.0]);
+                    let strong = arcs.len() > 1 || *power > 1.0;
+                    let wish = if strong && self.random.chance(0.5) {
+                        up
+                    } else {
+                        wish
+                    };
                     (y + wish).min(height + up).max(0.0).round()
                 };
                 let whole = if top {
@@ -598,6 +615,23 @@ impl Builder {
                 x += 1.0;
             }
         }
+        // Long ceilings right above the way.
+        for _ in 0..self.random.int(0, ((to - from) * 0.06) as i32 + 1) {
+            let left = self.random.float(from, to).round();
+            let width = self.random.int(3, 14);
+            let right = left + width as f32;
+            let near = way.iter().filter(|w| w.0 > left - 1.5 && w.0 < right + 1.5);
+            let y = (near.map(|w| w.1).fold(0.0, f32::max) + 2.0 + space).ceil();
+            let spikes = self.random.chance(0.6);
+            for c in (0..width).map(|c| left + c as f32) {
+                if y < room && free(c, y, 0.0) && free(c, y - 1.0, 0.0) {
+                    self.put(BLOCK, c + 0.5, y + 0.5, false);
+                    if spikes {
+                        self.hang(SPIKE, c, y);
+                    }
+                }
+            }
+        }
         for _ in 0..((to - from) * (0.12 + 0.45 * self.hard)) as i32 {
             let x = (self.random.float(from, to) * 2.0).round() / 2.0;
             let y = self.random.int(0, room as i32 - 1) as f32;
@@ -605,6 +639,16 @@ impl Builder {
                 continue;
             }
             let floats = y > 0.0;
+            if self.random.chance(0.08) {
+                // Nobody needs these.
+                let id = self.random.pick(&[ORB, ORB, PINK_ORB, BLUE_ORB]);
+                self.put(id, x + 0.5, y + 0.5, false);
+                continue;
+            }
+            if self.random.chance(0.3) {
+                self.group(x, y, |x, y| free(x, y, space));
+                continue;
+            }
             let kind = self.random.int(0, 5);
             if !floats && kind < 3 {
                 self.stand(SPIKE, x, 0.0);
@@ -618,15 +662,43 @@ impl Builder {
                 self.hang(SPIKE, x, y);
             }
             if kind == 3 && free(x - 1.0, y, space) {
-                let _ = write!(
-                    self.out,
-                    "1,{SPIKE},2,{:.1},3,{:.1},6,-90;",
-                    (x - 0.5) * 30.0,
-                    self.mirror.map_or(y + 0.5, |top| top - y - 0.5) * 30.0
-                );
+                self.point_left(x - 1.0, y);
             }
             if kind >= 4 && free(x, y + 1.0, space) {
                 self.put(BLOCK, x + 0.5, y + 1.5, false);
+            }
+        }
+    }
+
+    fn point_left(&mut self, x: f32, y: f32) {
+        let y = self.mirror.map_or(y + 0.5, |top| top - y - 0.5);
+        let _ = write!(
+            self.out,
+            "1,{SPIKE},2,{:.1},3,{:.1},6,-90;",
+            (x + 0.5) * 30.0,
+            y * 30.0
+        );
+    }
+
+    /// A row or a stack of blocks with spikes on one side.
+    fn group(&mut self, x: f32, y: f32, free: impl Fn(f32, f32) -> bool) {
+        let row = self.random.chance(0.6);
+        let side = self.random.int(0, 3);
+        for i in 0..self.random.int(2, if row { 7 } else { 4 }) {
+            let (x, y) = if row {
+                (x + i as f32, y)
+            } else {
+                (x, y + i as f32)
+            };
+            if !free(x, y) {
+                break;
+            }
+            self.put(BLOCK, x + 0.5, y + 0.5, false);
+            match (row, side) {
+                (true, 1) if free(x, y + 1.0) => self.stand(SPIKE, x, y + 1.0),
+                (true, 2 | 3) if y > 0.0 && free(x, y - 1.0) => self.hang(SPIKE, x, y),
+                (false, 1..) if free(x - 1.0, y) => self.point_left(x - 1.0, y),
+                _ => {}
             }
         }
     }

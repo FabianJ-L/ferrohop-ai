@@ -156,7 +156,12 @@ def main():
     diary = Diary(args)
     levels, tests = Levels(args), test_levels(args)
     arena = core.Arena(args.players, levels.pool, seed=args.seed, back=args.back)
-    net = load(args.start)[0] if args.start else Net(args.net).to(device)
+    # A continued network also goes on counting its attempts.
+    before = {"decisions": 0, "attempts": 0, "minutes": 0.0}
+    net = Net(args.net).to(device)
+    if args.start:
+        net, info = load(args.start)
+        before = {k: info[k] for k in before}
     optimizer = torch.optim.Adam(net.parameters(), args.rate, eps=1e-5)
 
     n, t = args.players, args.length
@@ -167,13 +172,14 @@ def main():
     senses.look(arena)
 
     total = int(args.decisions * 1e6)
-    decisions = attempts = beaten = updates = 0
+    decisions = beaten = updates = 0
+    attempts = before["attempts"]
     recent = deque(maxlen=3000)
     scores = {name: 0.0 for name in tests}
     next_net, next_test, best = 0, 0, 0.0
     since_harder = 0
     begin = time.time()
-    save(net, diary.folder / "nets/0000.pt", decisions=0, attempts=0, minutes=0.0)
+    save(net, diary.folder / "nets/0000.pt", **before)
     while decisions < total:
         part = decisions / total
         for group in optimizer.param_groups:
@@ -258,7 +264,8 @@ def main():
             next_net = max(decisions * 1.25, decisions + total / 300)
             save(
                 net, diary.folder / f"nets/{updates:04d}.pt",
-                decisions=decisions, attempts=attempts, minutes=minutes, hard=levels.hard,
+                decisions=before["decisions"] + decisions, attempts=attempts,
+                minutes=before["minutes"] + minutes, hard=levels.hard,
             )
         diary.row(
             minutes=round(minutes, 3), decisions=decisions, attempts=attempts, beaten=beaten,
@@ -274,8 +281,9 @@ def main():
             diary.milestone("stop", f"beats {success:.0%} of its attempts", decisions)
             break
 
-    save(net, diary.folder / "nets/last.pt", decisions=decisions, attempts=attempts,
-         minutes=(time.time() - begin) / 60, hard=levels.hard)
+    save(net, diary.folder / "nets/last.pt", decisions=before["decisions"] + decisions,
+         attempts=attempts, minutes=before["minutes"] + (time.time() - begin) / 60,
+         hard=levels.hard)
     diary.milestone("end", f"finished after {attempts} attempts", decisions)
 
 
