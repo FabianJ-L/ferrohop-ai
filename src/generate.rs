@@ -16,6 +16,10 @@ const BLUE_PAD: u32 = 67;
 const PINK_ORB: u32 = 141;
 const PINK_PAD: u32 = 140;
 
+/// The jump of a cube, with the way it moves by one block as the unit of time.
+const JUMP: f32 = 603.7 / 311.58;
+const GRAVITY: f32 = 2794.0 * 30.0 / (311.58 * 311.58);
+
 #[derive(Clone, Copy, PartialEq)]
 pub enum Part {
     Cube,
@@ -219,6 +223,7 @@ impl Builder {
             Part::Cube if self.hard > 0.25 && self.random.chance(0.3) => self.upside_down(end),
             Part::Cube => self.cube(end),
             Part::Ball => self.ball(end),
+            _ if self.random.chance(0.4) => self.drift(part, end),
             _ => self.fly(part, end),
         }
     }
@@ -253,6 +258,12 @@ impl Builder {
 
     fn cube(&mut self, end: f32) {
         while self.x < end {
+            if self.random.chance(0.6) {
+                let jumps = self.random.int(3, 13);
+                self.trail(jumps);
+                self.rest();
+                continue;
+            }
             let kinds = 4 + (self.hard * 9.0) as i32;
             match self.random.int(0, kinds) {
                 0 | 1 => {
@@ -472,6 +483,174 @@ impl Builder {
             }
             self.rest();
         }
+    }
+
+    /// Invents a way through the air first. Then puts something to stand on where
+    /// it lands and dangers where it does not pass.
+    fn trail(&mut self, jumps: i32) {
+        let start = self.x;
+        let mut way: Vec<(f32, f32)> = vec![(self.x - 1.0, 0.0)];
+        let mut taken: Vec<(f32, f32, f32)> = Vec::new();
+        let (mut x, mut y) = (self.x, 0.0f32);
+        for i in 0..jumps {
+            let last = i + 1 == jumps;
+            // Pads and orbs start another arc.
+            let mut arcs = vec![1.0];
+            if self.hard > 0.15 && self.random.chance(0.15) {
+                arcs = vec![self.random.pick(&[1.43, 1.43, 0.93])];
+                self.stand(if arcs[0] > 1.0 { PAD } else { PINK_PAD }, x - 0.5, y);
+            }
+            if self.hard > 0.2 && self.random.chance(0.3) {
+                arcs.push(self.random.pick(&[1.0, 1.0, 0.72]));
+                if self.random.chance(self.hard * 0.5) {
+                    arcs.push(1.0);
+                }
+            }
+            let mut height = y;
+            for (n, power) in arcs.iter().enumerate() {
+                let top = n + 1 == arcs.len();
+                let v = power * JUMP;
+                let peak = v * v / (2.0 * GRAVITY);
+                let target = if last {
+                    0.0
+                } else {
+                    let up = (peak - 0.35).floor().min(9.0 - y);
+                    let wish = self
+                        .random
+                        .pick(&[1.0, 1.0, 1.0, 1.0, 2.0, 0.0, 0.0, -1.0, -2.0, -4.0]);
+                    (y + wish).min(height + up).max(0.0).round()
+                };
+                let whole = if top {
+                    let fall = (v * v - 2.0 * GRAVITY * (target - height)).max(0.0).sqrt();
+                    (v + fall) / GRAVITY
+                } else {
+                    v / GRAVITY * self.random.float(1.0, 1.9)
+                };
+                let mut time = 0.0;
+                while time < whole {
+                    way.push((x + time, height + v * time - GRAVITY * time * time / 2.0));
+                    time += 0.2;
+                }
+                x += whole;
+                height += v * whole - GRAVITY * whole * whole / 2.0;
+                if top {
+                    y = target;
+                } else {
+                    let id = if arcs[n + 1] < 0.9 { PINK_ORB } else { ORB };
+                    self.put(id, x + 0.2, (height + 0.5).max(0.7), false);
+                }
+            }
+            // Something to land on, with some room before and after.
+            let slack = 1.6 - 1.1 * self.hard;
+            let before = self.random.float(0.1, slack);
+            let run = self.random.pick(&[0.0, 0.3, 0.6, 1.0, 2.0, 4.0]) + slack * 0.4;
+            let width = (before + run + 0.6).ceil() as i32;
+            let left = x - before;
+            if y > 0.0 {
+                match self.random.int(0, 3) {
+                    0 => self.blocks(left, width, 0.0, y),
+                    1 => self.blocks(left, width, y - 1.0, y),
+                    _ => {
+                        for c in 0..width {
+                            self.put(SLAB, left + c as f32 + 0.5, y - 0.27, false);
+                        }
+                    }
+                }
+                taken.push((left, left + width as f32, y));
+            }
+            way.extend((0..=(run * 3.0) as i32).map(|n| (x + n as f32 / 3.0, y)));
+            x += run;
+        }
+        let pit = self.random.chance(0.65 + 0.3 * self.hard);
+        self.clutter(&way, &taken, (start, x), pit, 9.0);
+        self.x = x + 1.0;
+    }
+
+    /// Fills the space around a way with dangers and blocks.
+    fn clutter(
+        &mut self,
+        way: &[(f32, f32)],
+        taken: &[(f32, f32, f32)],
+        (from, to): (f32, f32),
+        pit: bool,
+        room: f32,
+    ) {
+        let space = 1.5 - 0.95 * self.hard;
+        // Whether a square with this lower left corner is out of the way.
+        let free = |x: f32, y: f32, space: f32| {
+            way.iter()
+                .all(|w| (w.0 - x).abs() > 1.0 + space || (w.1 - y).abs() > 1.0 + space * 0.6)
+                && taken
+                    .iter()
+                    .all(|t| x + 1.0 <= t.0 || x >= t.1 || (y - t.2).abs() > 1.0)
+        };
+        if pit {
+            let mut x = from.ceil();
+            while x < to {
+                if free(x, 0.0, 0.2) {
+                    let id = if self.random.chance(0.5) {
+                        SMALL_SPIKE
+                    } else {
+                        SPIKE
+                    };
+                    self.stand(id, x, 0.0);
+                }
+                x += 1.0;
+            }
+        }
+        for _ in 0..((to - from) * (0.12 + 0.45 * self.hard)) as i32 {
+            let x = (self.random.float(from, to) * 2.0).round() / 2.0;
+            let y = self.random.int(0, room as i32 - 1) as f32;
+            if !free(x, y, space) {
+                continue;
+            }
+            let floats = y > 0.0;
+            let kind = self.random.int(0, 5);
+            if !floats && kind < 3 {
+                self.stand(SPIKE, x, 0.0);
+                continue;
+            }
+            self.put(BLOCK, x + 0.5, y + 0.5, false);
+            if kind == 1 && free(x, y + 1.0, space) {
+                self.stand(SPIKE, x, y + 1.0);
+            }
+            if kind == 2 && floats && free(x, y - 1.0, space) {
+                self.hang(SPIKE, x, y);
+            }
+            if kind == 3 && free(x - 1.0, y, space) {
+                let _ = write!(
+                    self.out,
+                    "1,{SPIKE},2,{:.1},3,{:.1},6,-90;",
+                    (x - 0.5) * 30.0,
+                    self.mirror.map_or(y + 0.5, |top| top - y - 0.5) * 30.0
+                );
+            }
+            if kind >= 4 && free(x, y + 1.0, space) {
+                self.put(BLOCK, x + 0.5, y + 1.5, false);
+            }
+        }
+    }
+
+    /// Flying along a curve with things floating around it.
+    fn drift(&mut self, part: Part, end: f32) {
+        let steep = if part == Part::Wave { 0.9 } else { 0.55 };
+        let mut way = Vec::new();
+        let (mut y, mut goal) = (4.0f32, 4.0f32);
+        let start = self.x;
+        let mut x = start - 4.0;
+        while x < end {
+            if (goal - y).abs() < 0.3 {
+                goal = self.random.float(0.6, part.room() - 1.6);
+            }
+            y += (goal - y).clamp(-steep, steep) * 0.33;
+            way.push((x, y));
+            x += 0.33;
+        }
+        // Denser than for a cube, because there is more space.
+        for _ in 0..3 {
+            self.clutter(&way, &[], (start, end), false, part.room());
+        }
+        self.x = end + 1.0;
     }
 
     fn random_height(&mut self) -> f32 {

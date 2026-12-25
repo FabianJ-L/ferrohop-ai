@@ -80,7 +80,6 @@ dependencies = [
 [[package]]
 name = "ferrohop-game"
 version = "0.1.0"
-source = "git+https://github.com/FabianJ-L/ferrohop?branch=vision-film#9d1d4a69968f681a098cf799c10d7b32409a9cbe"
 dependencies = [
  "ferrohop-level",
 ]
@@ -88,7 +87,6 @@ dependencies = [
 [[package]]
 name = "ferrohop-level"
 version = "0.1.0"
-source = "git+https://github.com/FabianJ-L/ferrohop?branch=vision-film#9d1d4a69968f681a098cf799c10d7b32409a9cbe"
 dependencies = [
  "base64",
  "flate2",
