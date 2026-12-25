@@ -43,6 +43,8 @@ def arguments():
     p.add_argument("--rate", type=float, default=5e-4)
     p.add_argument("--entropy", type=float, default=0.004)
     p.add_argument("--gamma", type=float, default=0.99)
+    p.add_argument("--reach", type=float, default=0.95,
+                   help="how far consequences are passed back, below 1")
     p.add_argument("--back", type=float, default=0.3)
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--stop", type=float, help="stop once this share of attempts succeeds")
@@ -209,7 +211,7 @@ def main():
             goes_on = 1.0 - dones[i]
             following = last if i == t - 1 else values[i + 1]
             surprise = rewards[i] + args.gamma * following * goes_on - values[i]
-            ahead = surprise + args.gamma * 0.95 * goes_on * ahead
+            ahead = surprise + args.gamma * args.reach * goes_on * ahead
             advantage[i] = ahead
         goal = (advantage + values).flatten()
         flat = [x.flatten(0, 1) for x in (pictures, numbers, holds, logs, advantage)]

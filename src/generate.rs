@@ -509,7 +509,8 @@ impl Builder {
             let mut arcs = vec![1.0];
             if self.hard > 0.15 && self.random.chance(0.25) {
                 arcs = vec![self.random.pick(&[1.43, 1.43, 0.93])];
-                self.stand(if arcs[0] > 1.0 { PAD } else { PINK_PAD }, x - 0.5, y);
+                // It is touched that long before its middle, and the arc starts there.
+                self.stand(if arcs[0] > 1.0 { PAD } else { PINK_PAD }, x + 0.43, y);
             }
             if self.hard > 0.2 && self.random.chance(0.3) {
                 arcs.push(self.random.pick(&[1.0, 1.0, 0.72]));
@@ -561,7 +562,7 @@ impl Builder {
             let slack = 1.6 - 1.1 * self.hard;
             let before = self.random.float(0.1, slack);
             let run = self.random.pick(&[0.0, 0.3, 0.6, 1.0, 2.0, 4.0]) + slack * 0.4;
-            let width = (before + run + 0.6).ceil() as i32;
+            let width = (before + run + 1.4).ceil() as i32;
             let left = x - before;
             if y > 0.0 {
                 match self.random.int(0, 3) {
