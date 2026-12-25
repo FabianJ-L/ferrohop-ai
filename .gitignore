@@ -1,0 +1,12 @@
+/target
+/.venv
+/.cargo
+/runs
+/videos
+__pycache__
+*.so
+# Never publish files of the original game or levels by other people.
+*.mp3
+*.mp4
+*.gmd
+*.dat

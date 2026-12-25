@@ -1,0 +1,21 @@
+[package]
+name = "ferrohop-ai"
+description = "Fast parallel training ground for ferrohop"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+name = "core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+ferrohop-game = { git = "https://github.com/FabianJ-L/ferrohop", branch = "vision-film" }
+ferrohop-level = { git = "https://github.com/FabianJ-L/ferrohop", branch = "vision-film" }
+numpy = "0.30"
+pyo3 = { version = "0.30", features = ["abi3-py311"] }
+rayon = "1.11"
+
+[profile.release]
+lto = "thin"

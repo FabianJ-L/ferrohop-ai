@@ -1,0 +1,15 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "ferrohop-ai"
+version = "0.1.0"
+description = "A neural network learns to play ferrohop"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = ["matplotlib", "numpy", "torch"]
+
+[tool.maturin]
+module-name = "ferrohop_ai.core"
+features = ["pyo3/extension-module"]
