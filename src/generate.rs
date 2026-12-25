@@ -269,6 +269,11 @@ impl Builder {
 
     fn cube(&mut self, end: f32) {
         while self.x < end {
+            if self.random.chance(0.4) {
+                self.rhythm();
+                self.rest();
+                continue;
+            }
             if self.random.chance(0.6) {
                 let jumps = self.random.int(3, 13);
                 self.trail(jumps);
@@ -312,6 +317,86 @@ impl Builder {
                 _ => self.blue_jump(),
             }
             self.rest();
+        }
+    }
+
+    /// Jumps in a row on the same height, where each one decides whether the
+    /// next one is still possible.
+    fn rhythm(&mut self) {
+        const JUMP_WIDTH: f32 = 2.0 * JUMP / GRAVITY;
+        let base = self.random.pick(&[0, 0, 0, 0, 1, 2, 3]);
+        let y = base as f32;
+        if base > 0 {
+            // Steps up to it.
+            for i in 1..base {
+                self.blocks(self.x, 2, 0.0, i as f32);
+                self.spikes(self.x + 2.0, 1, 0.0);
+                self.x += 3.0;
+            }
+        }
+        let floor = self.x;
+        self.x += 3.0;
+        let calm = 3.5 * (1.0 - self.hard);
+        let mut low_ceiling = false;
+        for _ in 0..self.random.int(2, 7) {
+            // The jump starts at self.x and has something below it.
+            let middle = self.x + JUMP_WIDTH / 2.0 - 0.5;
+            let off = self.random.float(-0.5, 0.5) * self.hard;
+            let hard = (self.hard * 6.0) as i32;
+            match self.random.int(0, 2 + hard) {
+                0 | 1 => self.spikes(middle + off, 1, y),
+                2 => self.spikes(middle - 0.5 + off * 0.8, 2, y),
+                3 | 4 => {
+                    // Two high, there is little room above it.
+                    self.blocks(middle + off * 0.6, 1, y, y + 1.0);
+                    self.spikes(middle + off * 0.6, 1, y + 1.0);
+                }
+                5 => {
+                    let id = self.random.pick(&[PAD, PINK_PAD]);
+                    self.stand(id, middle + off, y);
+                    low_ceiling = true;
+                }
+                6 => self.spikes(middle - 1.0 + off * 0.3, 3, y),
+                _ => {
+                    // Block to land on right behind a spike.
+                    self.spikes(middle - 0.4, 1, y);
+                    self.blocks(middle + 0.6, 1, y, y + 1.0);
+                }
+            }
+            self.x += JUMP_WIDTH;
+            let run = self.random.pick(&[0.2, 0.5, 1.0, 1.5, 2.5, 3.5]);
+            if run > 2.0 && self.random.chance(0.6) {
+                // Walk below this one instead of jumping.
+                let height = y + self.random.pick(&[1.1, 1.5, 2.0]);
+                let at = self.x + run / 2.0;
+                let stack = self.random.int(1, 2);
+                self.blocks(at, 1, height, height + stack as f32);
+                match self.random.int(0, 2) {
+                    0 => self.spikes(at, 1, height + stack as f32),
+                    1 => self.point_left(at - 1.0, height),
+                    _ => {}
+                }
+            }
+            self.x += run + self.random.float(0.0, calm);
+        }
+        self.x += 1.0;
+        let end = self.x;
+        if low_ceiling || self.random.chance(0.15 + 0.2 * self.hard) {
+            let height = y + self.random.pick(&[4.0, 4.0, 5.0]);
+            let mut x = floor.ceil();
+            while x < end {
+                self.put(BLOCK, x + 0.5, height + 0.5, false);
+                self.hang(SPIKE, x, height);
+                x += 1.0;
+            }
+        }
+        if base > 0 {
+            let width = (end - floor).ceil() as i32;
+            self.blocks(floor, width, y - 1.0, y);
+            if base > 1 {
+                // No sneaking through below.
+                self.spikes(floor, width, 0.0);
+            }
         }
     }
 
