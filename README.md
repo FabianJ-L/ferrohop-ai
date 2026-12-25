@@ -10,8 +10,8 @@ levels and is then tested on levels it has never seen.
 
 ## How it works
 
-- **What it sees:** a coarse picture of the next 13 blocks (solid, deadly, orb,
-  pad, gravity, portal) and 21 numbers about itself, such as its speed and mode.
+- **What it sees:** a coarse picture of the next 13 blocks (solid, deadly, orbs
+  and pads by strength, gravity, portal) and 21 numbers about itself, such as its speed and mode.
   No pixels, no level number and no position in the level, so that it has to
   react instead of learning a level by heart.
 - **What it does:** hold or release the button, 60 times per second.

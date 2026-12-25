@@ -15,7 +15,7 @@ def layer(module, gain=2**0.5):
 class Net(nn.Module):
     """`kind` is "conv" (looks for the same shapes everywhere) or "mlp" (faster)."""
 
-    def __init__(self, kind="conv", hidden=384):
+    def __init__(self, kind="conv", hidden=512):
         super().__init__()
         self.kind = kind
         self.shape = (core.CHANNELS, core.ROWS, core.COLUMNS)
